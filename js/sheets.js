@@ -153,83 +153,135 @@
     };
   }
 
+  // GID setiap tab di Google Sheets (untuk export?format=csv yang mempertahankan teks Kolom A)
+  const SHEET_GIDS = {
+    'DIT DES 2026': '1714514385',
+    'SATRES DES 2026': '936438633',
+    'DIT NOV 2026': '0',
+    'SATRES NOV 2026': '1152906543'
+  };
+
   /**
-   * Convert Google Visualization (gviz/tq) JSON response into a 2D array of strings.
+   * RFC-4180 CSV parser -> 2D array of strings.
    */
-  function gvizTableToRows(table) {
-    const out = [];
-    if (!table || !Array.isArray(table.rows)) return out;
-    // Sometimes GViz promotes row 0 into cols[].label
-    if (Array.isArray(table.cols) && table.cols.some(c => c && c.label)) {
-      out.push(table.cols.map(c => (c && c.label ? String(c.label) : '')));
+  function parseCsvToRows(text) {
+    const rows = [];
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (text[i + 1] === '"') {
+            field += '"';
+            i++;
+          } else {
+            inQuotes = false;
+          }
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        row.push(field);
+        field = '';
+      } else if (ch === '\r') {
+        if (text[i + 1] === '\n') i++;
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = '';
+      } else if (ch === '\n') {
+        row.push(field);
+        rows.push(row);
+        row = [];
+        field = '';
+      } else {
+        field += ch;
+      }
     }
-    for (const row of table.rows) {
-      const cells = (row && row.c) || [];
-      out.push(cells.map(cell => {
-        if (!cell) return '';
-        if (cell.f !== undefined && cell.f !== null) return String(cell.f);
-        if (cell.v !== undefined && cell.v !== null) return String(cell.v);
-        return '';
-      }));
+
+    if (field.length > 0 || row.length > 0) {
+      row.push(field);
+      rows.push(row);
     }
-    return out;
+    return rows;
   }
 
   /**
-   * Fetch a single tab via JSONP (no CORS errors even on static sites / file://).
+   * Fetch via Vercel /api/sheets proxy (server-side, no CORS, no-store cache).
    */
-  let jsonpSeq = 0;
-  function fetchSheetJsonp(sheetName, timeoutMs = 6500) {
-    return new Promise((resolve, reject) => {
-      const cbName = '__gvizCb_' + Date.now() + '_' + (++jsonpSeq);
-      const script = document.createElement('script');
-      let settled = false;
-
-      const cleanup = () => {
-        try { delete global[cbName]; } catch (_) { global[cbName] = undefined; }
-        if (script.parentNode) script.parentNode.removeChild(script);
-      };
-
-      const timer = setTimeout(() => {
-        if (!settled) {
-          settled = true;
-          cleanup();
-          reject(new Error('Timeout fetching sheet ' + sheetName));
-        }
-      }, timeoutMs);
-
-      global[cbName] = (resp) => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        cleanup();
-        if (!resp || resp.status === 'error' || !resp.table) {
-          reject(new Error('GViz error for ' + sheetName));
-          return;
-        }
-        resolve(gvizTableToRows(resp.table));
-      };
-
-      script.onerror = () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        cleanup();
-        reject(new Error('Network error loading ' + sheetName));
-      };
-
-      const url = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/gviz/tq?tqx=responseHandler:${cbName}&sheet=${encodeURIComponent(sheetName)}&headers=0`;
-      script.src = url;
-      document.head.appendChild(script);
-    });
+  async function fetchViaVercelApi(timeoutMs = 8000) {
+    if (location.protocol === 'file:') throw new Error('file:// protocol');
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const resp = await fetch(`/api/sheets?_ts=${Date.now()}`, {
+        cache: 'no-store',
+        signal: ctrl.signal
+      });
+      if (!resp.ok) throw new Error('API HTTP ' + resp.status);
+      const json = await resp.json();
+      if (!json || !json.ok || !json.sheets) throw new Error('Invalid API payload');
+      return json;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**
-   * Load all 4 sheets (live via JSONP with instant fallback to embedded verified snapshot).
+   * Fetch a single tab directly from Google Sheets CSV export (ACAO: *, preserves all Column A strings).
+   */
+  async function fetchSheetCsvDirect(sheetName, timeoutMs = 8000) {
+    const gid = SHEET_GIDS[sheetName];
+    if (gid === undefined) throw new Error('Unknown GID for ' + sheetName);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const url = `https://docs.google.com/spreadsheets/d/${SPREADSHEET_ID}/export?format=csv&gid=${gid}&_ts=${Date.now()}`;
+      const resp = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${sheetName}`);
+      const text = await resp.text();
+      if (text.trim().startsWith('<!DOCTYPE') || text.trim().startsWith('<html')) {
+        throw new Error('Sheet returned HTML login page');
+      }
+      return parseCsvToRows(text);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function validateRawSheets(candidateSheets, fallbackSheets) {
+    const sheetNames = Object.keys(SHEET_GIDS);
+    const rawSheets = {};
+    let liveCount = 0;
+
+    for (const name of sheetNames) {
+      const rows = candidateSheets && candidateSheets[name];
+      if (Array.isArray(rows) && rows.length) {
+        const parsed = parseSheetRows(rows, name.includes('DES') ? 'des2026' : 'nov2026', name.includes('DES') ? 'Des' : 'Nov');
+        if (parsed.activities.length && parsed.entities.length) {
+          rawSheets[name] = rows;
+          liveCount++;
+          continue;
+        }
+      }
+      rawSheets[name] = (fallbackSheets && fallbackSheets[name]) || [];
+    }
+
+    return { rawSheets, liveCount };
+  }
+
+  /**
+   * Load all 4 sheets with 3-layer live sync:
+   * 1) Vercel /api/sheets proxy -> 2) Direct Google Sheets CSV export -> 3) Embedded snapshot fallback.
    */
   async function loadAllSheets(preferLive = true) {
     const snap = global.INITIAL_SHEETS_SNAPSHOT || { sheets: {} };
-    const sheetNames = ['DIT NOV 2026', 'SATRES NOV 2026', 'DIT DES 2026', 'SATRES DES 2026'];
+    const sheetNames = Object.keys(SHEET_GIDS);
 
     if (!preferLive) {
       return {
@@ -239,41 +291,46 @@
       };
     }
 
+    // Layer 1: Vercel serverless /api/sheets (fastest, zero CORS/redirect issues)
     try {
-      const settled = await Promise.allSettled(sheetNames.map(name => fetchSheetJsonp(name)));
-      const rawSheets = {};
-      let liveCount = 0;
-
-      sheetNames.forEach((name, idx) => {
-        const res = settled[idx];
-        if (res.status === 'fulfilled' && Array.isArray(res.value)) {
-          const parsed = parseSheetRows(res.value, name.includes('DES') ? 'des2026' : 'nov2026', name.includes('DES') ? 'Des' : 'Nov');
-          if (parsed.activities.length && parsed.entities.length) {
-            rawSheets[name] = res.value;
-            liveCount++;
-            return;
-          }
-        }
-        rawSheets[name] = (snap.sheets && snap.sheets[name]) || [];
-      });
-
-      if (liveCount === 0) {
-        throw new Error('Tidak ada sheet live yang berhasil dimuat');
+      const apiData = await fetchViaVercelApi();
+      const { rawSheets, liveCount } = validateRawSheets(apiData.sheets, snap.sheets);
+      if (liveCount > 0) {
+        return {
+          source: 'live',
+          updatedAt: new Date(apiData.fetchedAt || Date.now()),
+          rawSheets
+        };
       }
-
-      return {
-        source: 'live',
-        updatedAt: new Date(),
-        rawSheets
-      };
-    } catch (err) {
-      return {
-        source: 'snapshot',
-        updatedAt: new Date(snap.capturedAt || Date.now()),
-        rawSheets: snap.sheets,
-        fallbackReason: err.message
-      };
+    } catch (_) {
+      // Fall through to Layer 2 (Direct CSV)
     }
+
+    // Layer 2: Direct browser fetch to Google Sheets CSV export (ACAO: *)
+    try {
+      const settled = await Promise.allSettled(sheetNames.map(name => fetchSheetCsvDirect(name)));
+      const directSheets = {};
+      sheetNames.forEach((name, idx) => {
+        if (settled[idx].status === 'fulfilled') directSheets[name] = settled[idx].value;
+      });
+      const { rawSheets, liveCount } = validateRawSheets(directSheets, snap.sheets);
+      if (liveCount > 0) {
+        return {
+          source: 'live',
+          updatedAt: new Date(),
+          rawSheets
+        };
+      }
+    } catch (_) {
+      // Fall through to Layer 3 (Snapshot)
+    }
+
+    // Layer 3: Verified embedded snapshot fallback
+    return {
+      source: 'snapshot',
+      updatedAt: new Date(snap.capturedAt || Date.now()),
+      rawSheets: snap.sheets
+    };
   }
 
   /**

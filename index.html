@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Absensi Quick Wins — Direktorat & Satres Polairud Kalsel</title>
+  <meta name="description" content="Dashboard interaktif monitoring absensi kegiatan Quick Wins Direktorat (Ditpolairud) dan Satres (Satpolairud) Polda Kalimantan Selatan, terhubung ke Google Sheets." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- TOP COMMAND HEADER -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="crest" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="14" cy="6.5" r="2.5" />
+            <line x1="14" y1="9" x2="14" y2="23" />
+            <line x1="9.5" y1="12.5" x2="18.5" y2="12.5" />
+            <path d="M5.5 16.5c0 4.5 3.8 7 8.5 7s8.5-2.5 8.5-7" />
+            <polyline points="3.5,18.5 5.5,16.5 7.5,18.5" />
+            <polyline points="20.5,18.5 22.5,16.5 24.5,18.5" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-kicker">POLDA KALIMANTAN SELATAN · QUICK WINS 2026</div>
+          <h1>ABSENSI QUICK WINS DITPOLAIRUD</h1>
+          <p id="headerSubtitle">Monitoring giat kapal Direktorat & satuan Satres, terhubung ke Google Sheets</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="status-lamp-btn ok" id="statusPill" role="status" aria-live="polite" title="Data aktif · klik untuk muat ulang">
+          <span class="blue-lamp" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+    <div class="gold-accent-bar"></div>
+
+    <!-- PRIMARY 2-TAB NAVIGATION + PERIOD SWITCHER -->
+    <nav class="primary-nav" aria-label="Navigasi Utama">
+      <div class="primary-nav-inner">
+        <div class="main-tabs" role="tablist" aria-label="Kategori Satuan">
+          <button type="button" role="tab" class="main-tab active" id="tabDirektorat" data-scope="direktorat" aria-selected="true">
+            <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 13l2.5 4h9L17 13l-7-3-7 3z" />
+              <path d="M10 10V4l4 2-4 2" />
+            </svg>
+            <span class="tab-label">GIAT DIREKTORAT</span>
+            <span class="tab-sub">Ditpolairud</span>
+            <span class="tab-badge" id="badgeDirektorat">–</span>
+          </button>
+
+          <button type="button" role="tab" class="main-tab" id="tabSatres" data-scope="satres" aria-selected="false">
+            <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 2.5L4 5v4.5c0 4 2.6 6.8 6 8 3.4-1.2 6-4 6-8V5l-6-2.5z" />
+              <polyline points="7.5,10 9.3,11.8 12.8,8.3" />
+            </svg>
+            <span class="tab-label">GIAT SATRES</span>
+            <span class="tab-sub">Satpolairud</span>
+            <span class="tab-badge" id="badgeSatres">–</span>
+          </button>
+        </div>
+
+        <div class="period-switcher" role="group" aria-label="Pilih Periode Bulan">
+          <span class="period-label">Periode:</span>
+          <div class="segmented" id="periodSegmented">
+            <button type="button" class="seg-btn active" data-period="des2026">
+              <span>Des 2026</span>
+              <em id="periodCountDes">–</em>
+            </button>
+            <button type="button" class="seg-btn" data-period="nov2026">
+              <span>Nov 2026</span>
+              <em id="periodCountNov">–</em>
+            </button>
+            <button type="button" class="seg-btn" data-period="all">
+              <span>Gabungan</span>
+              <em id="periodCountAll">–</em>
+            </button>
+          </div>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <!-- MAIN DASHBOARD CONTENT -->
+  <main class="container">
+    <!-- CONTEXT HERO BANNER -->
+    <section class="card hero-banner">
+      <div class="hero-left">
+        <h2 id="heroTitle">REKAP KEGIATAN KAPAL DITPOLAIRUD</h2>
+        <p id="heroMeta">Memuat tanggal…</p>
+      </div>
+    </section>
+
+    <!-- 5 EXECUTIVE KPI CARDS -->
+    <section class="kpi-grid" aria-label="Ringkasan Metrik Utama">
+      <article class="kpi-card kpi-primary" id="kpiTotalCard">
+        <div class="kpi-head">
+          <span class="kpi-label">TOTAL KEGIATAN</span>
+          <span class="kpi-chip" id="kpiAvgDay">– / hari</span>
+        </div>
+        <div class="kpi-value" id="kpiTotalVal">0</div>
+        <div class="kpi-foot">
+          <span id="kpiTotalSub">Memuat…</span>
+          <svg class="kpi-sparkline" id="kpiSparkline" viewBox="0 0 120 28" preserveAspectRatio="none" aria-hidden="true"></svg>
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label">JENIS KEGIATAN</span>
+          <span class="kpi-icon-badge" aria-hidden="true">9</span>
+        </div>
+        <div class="kpi-value" id="kpiActivitiesVal">9</div>
+        <div class="kpi-foot">
+          <span id="kpiActivitiesSub">terpantau di sheet</span>
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <div class="kpi-head">
+          <span class="kpi-label" id="kpiEntitiesLabel">JUMLAH KAPAL</span>
+          <span class="kpi-chip green" id="kpiParticipationPct">100%</span>
+        </div>
+        <div class="kpi-value" id="kpiEntitiesVal">0</div>
+        <div class="kpi-foot">
+          <span id="kpiEntitiesSub">sudah melapor</span>
+        </div>
+      </article>
+
+      <article class="kpi-card clickable" id="kpiPeakWeekCard" title="Klik untuk melihat detail kapal/satuan ini">
+        <div class="kpi-head">
+          <span class="kpi-label">GIAT TERBANYAK 1 MINGGU</span>
+          <span class="kpi-chip gold" id="kpiPeakWeekNum">–</span>
+        </div>
+        <div class="kpi-value kpi-value-name" id="kpiPeakWeekName">–</div>
+        <div class="kpi-foot">
+          <span id="kpiPeakWeekSub">–</span>
+        </div>
+      </article>
+
+      <article class="kpi-card clickable kpi-champion" id="kpiTopEntityCard" title="Klik untuk melihat detail kapal/satuan teraktif">
+        <div class="kpi-head">
+          <span class="kpi-label" id="kpiTopEntityLabel">KAPAL TERAKTIF</span>
+          <span class="kpi-chip gold" id="kpiTopEntityShare">–</span>
+        </div>
+        <div class="kpi-value kpi-value-name" id="kpiTopEntityName">–</div>
+        <div class="kpi-foot">
+          <span id="kpiTopEntitySub">–</span>
+        </div>
+      </article>
+    </section>
+
+    <!-- INTERACTIVE FILTER & TOOLBAR -->
+    <section class="card filter-panel" aria-label="Filter dan Pencarian">
+      <div class="activity-tabs-wrap">
+        <div class="activity-tabs" id="activityTabs" role="tablist" aria-label="Filter Jenis Kegiatan"></div>
+      </div>
+
+      <div class="toolbar-row">
+        <div class="search-box">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="9" cy="9" r="5.5" />
+            <line x1="13.2" y1="13.2" x2="17" y2="17" />
+          </svg>
+          <input type="search" id="searchInput" placeholder="Cari nama kapal / satuan…" autocomplete="off" />
+          <button type="button" class="clear-search" id="clearSearchBtn" aria-label="Hapus pencarian" hidden>&times;</button>
+        </div>
+
+        <div class="week-pills" id="weekFilterPills" role="group" aria-label="Filter Minggu">
+          <button type="button" class="wk-pill active" data-week="all">Semua Tgl</button>
+          <button type="button" class="wk-pill" data-week="1">Mg 1</button>
+          <button type="button" class="wk-pill" data-week="2">Mg 2</button>
+          <button type="button" class="wk-pill" data-week="3">Mg 3</button>
+          <button type="button" class="wk-pill" data-week="4">Mg 4</button>
+          <button type="button" class="wk-pill" data-week="5">Mg 5</button>
+        </div>
+
+        <div class="toolbar-right">
+          <div class="sort-control">
+            <label for="sortSelect">Urutkan:</label>
+            <select id="sortSelect">
+              <option value="desc">Tertinggi</option>
+              <option value="asc">Terendah</option>
+              <option value="days">Hari Aktif</option>
+              <option value="name">Nama A–Z</option>
+            </select>
+          </div>
+          <button type="button" class="reset-filter-btn" id="resetFiltersBtn" hidden>Reset Filter</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACTIVE SECTION HEADER -->
+    <div class="section-heading">
+      <div>
+        <h3 id="activeViewTitle">Total keseluruhan kegiatan</h3>
+        <p id="activeViewSubtitle">Memuat…</p>
+      </div>
+      <div class="active-filter-chips" id="activeFilterChips"></div>
+    </div>
+
+    <!-- TOP 3 & BOTTOM 3 PODIUM -->
+    <section class="rank-grid">
+      <article class="card rank-card top-card">
+        <div class="rank-header">
+          <div class="accent-bar green"></div>
+          <div>
+            <h4>3 Teratas</h4>
+            <p id="top3Subtitle">Kapal dengan kegiatan paling banyak</p>
+          </div>
+        </div>
+        <div class="rank-list" id="top3List"></div>
+        <div class="tie-note" id="top3TieNote"></div>
+      </article>
+
+      <article class="card rank-card low-card">
+        <div class="rank-header">
+          <div class="accent-bar clay"></div>
+          <div>
+            <h4>3 Terbawah</h4>
+            <p id="bottom3Subtitle">Kapal dengan kegiatan paling sedikit</p>
+          </div>
+        </div>
+        <div class="rank-list" id="bottom3List"></div>
+        <div class="tie-note" id="bottom3TieNote"></div>
+      </article>
+    </section>
+
+    <!-- MAIN UNIT PERFORMANCE CARD (BARS / HEATMAP / TABLE) -->
+    <section class="card chart-card">
+      <div class="card-head-flex">
+        <div>
+          <h4 id="entityChartTitle">Jumlah kegiatan per kapal</h4>
+          <p id="entityChartSubtitle">Klik baris untuk melihat detail kapal, atau klik legenda untuk menyorot jenis kegiatan.</p>
+        </div>
+        <div class="view-mode-switch" role="tablist" aria-label="Mode Tampilan Data">
+          <button type="button" class="vm-btn active" data-view="bars" role="tab" aria-selected="true">Grafik Batang</button>
+          <button type="button" class="vm-btn" data-view="heatmap" role="tab" aria-selected="false">Heatmap Harian</button>
+          <button type="button" class="vm-btn" data-view="table" role="tab" aria-selected="false">Tabel Lengkap</button>
+        </div>
+      </div>
+
+      <div class="chart-legend" id="entityChartLegend"></div>
+      <div class="entity-viz-body" id="entityVizBody"></div>
+      <div class="card-footnote" id="entityChartFootnote"></div>
+    </section>
+
+    <!-- DAILY TREND & WEEKLY BREAKDOWN -->
+    <section class="analytics-stack">
+      <article class="card chart-card">
+        <div class="card-head-flex">
+          <div>
+            <h4>Jumlah kegiatan per tanggal</h4>
+            <p id="dailyChartSubtitle">Tanggal tertinggi ditandai warna cokelat tua. Klik batang untuk melihat detail hari tersebut.</p>
+          </div>
+          <div class="chart-controls">
+            <div class="view-mode-switch compact" role="group" aria-label="Tipe Grafik Harian">
+              <button type="button" class="vm-btn active" data-daily-mode="bar">Batang</button>
+              <button type="button" class="vm-btn" data-daily-mode="area">Tren Area</button>
+            </div>
+            <label class="mini-check">
+              <input type="checkbox" id="showAvgLineCheck" checked />
+              <span>Rata-rata</span>
+            </label>
+          </div>
+        </div>
+        <div class="svg-chart-wrap" id="dailyChartWrap"></div>
+        <div class="selected-day-banner" id="selectedDayBanner" hidden></div>
+      </article>
+
+      <article class="card chart-card">
+        <div class="card-head-flex">
+          <div>
+            <h4>Kegiatan terbanyak dalam 1 minggu</h4>
+            <p>Minggu ke-1 adalah tanggal 1–7, minggu ke-2 tanggal 8–14, dan seterusnya. Klik minggu untuk memfilter.</p>
+          </div>
+        </div>
+        <div class="weekly-highlights" id="weeklyHighlights"></div>
+        <div class="weekly-bars" id="weeklyBars"></div>
+      </article>
+    </section>
+
+    <!-- ACTIVITY COMPARISON + INTERACTIVE DONUT (VISIBLE ON "ALL ACTIVITIES") -->
+    <section class="card chart-card" id="activityComparisonSection">
+      <div class="card-head-flex">
+        <div>
+          <h4>Perbandingan antar kegiatan</h4>
+          <p>Klik salah satu jenis kegiatan atau irisan donat untuk langsung melihat peringkatnya secara spesifik.</p>
+        </div>
+      </div>
+      <div class="comparison-split">
+        <div class="comparison-bars" id="activityComparisonBars"></div>
+        <div class="donut-panel" id="activityDonutWrap"></div>
+      </div>
+    </section>
+
+    <!-- ALL 9 ACTIVITIES MINI RANKING CARDS (VISIBLE ON "ALL ACTIVITIES") -->
+    <section class="all-activities-section" id="allActivitiesGridSection">
+      <div class="section-heading compact">
+        <div>
+          <h3>Peringkat semua kegiatan</h3>
+          <p>3 teratas dan 3 terbawah untuk setiap jenis kegiatan. Klik kartu untuk membuka grafik lengkapnya.</p>
+        </div>
+      </div>
+      <div class="mini-cards-grid" id="miniCardsGrid"></div>
+    </section>
+  </main>
+
+  <!-- FOOTER -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>ABSENSI QUICK WINS 2026</strong> · Ditpolairud & Satpolairud Polda Kalimantan Selatan
+      </div>
+      <div id="footerSourceInfo">Sumber: Google Sheets (1Fb0ooGlDMJuxW8knkT4Cdohst0EyavSxG1tZFDlTSMU) · Auto-sync 20 detik</div>
+    </div>
+  </footer>
+
+  <!-- INTERACTIVE UNIT DETAIL SLIDE-OVER DRAWER -->
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+  <aside class="detail-drawer" id="detailDrawer" aria-hidden="true" aria-labelledby="drawerTitle">
+    <div class="drawer-header">
+      <div>
+        <div class="drawer-kicker" id="drawerKicker">DETAIL KAPAL</div>
+        <h3 id="drawerTitle">–</h3>
+      </div>
+      <button type="button" class="drawer-close" id="drawerCloseBtn" aria-label="Tutup Detail">&times;</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <!-- GLOBAL FLOATING TOOLTIP -->
+  <div class="floating-tooltip" id="floatingTooltip" role="tooltip" hidden></div>
+
+  <script src="js/snapshot.js"></script>
+  <script src="js/sheets.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
